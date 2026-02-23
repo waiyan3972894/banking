@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Digital Bank - Login</title>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background: #f0f2f5; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; }
+        .auth-box { background: white; padding: 30px; border-radius: 20px; box-shadow: 0 10px 25px rgba(0,0,0,0.1); width: 350px; text-align: center; }
+        input { width: 100%; padding: 12px; margin: 10px 0; border: 1px solid #ddd; border-radius: 10px; box-sizing: border-box; }
+        button { width: 100%; padding: 12px; background: #1a73e8; color: white; border: none; border-radius: 10px; cursor: pointer; font-weight: bold; margin-top: 10px; }
+        .toggle-link { font-size: 14px; color: #1a73e8; cursor: pointer; margin-top: 15px; display: block; }
+    </style>
+</head>
+<body>
+    <div class="auth-box">
+        <h2 id="authTitle">Login</h2>
+        <div id="registerFields" style="display: none;">
+            <input type="text" id="fullName" placeholder="နာမည်အပြည့်အစုံ">
+        </div>
+        <input type="email" id="email" placeholder="Email">
+        <input type="password" id="password" placeholder="Password">
+        <button id="btnAuth">Login</button>
+        <span class="toggle-link" id="toggleLink">အကောင့်သစ်ဖွင့်ရန် (Sign Up)</span>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+        import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+        const firebaseConfig = { 
+            apiKey: "AIzaSyChwKpGaCQPdRCp5QN4hGrO3gOh2Ra5alo",
+            authDomain: "dgital-bank.firebaseapp.com",
+            projectId: "dgital-bank",
+            storageBucket: "dgital-bank.firebasestorage.app",
+            messagingSenderId: "860895758950",
+            appId: "1:860895758950:web:5f39be539a67df00bf3ba7"
+        };
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+
+        // Admin ဖြစ်မည့် Email ကို သတ်မှတ်ပါ
+        const ADMIN_EMAIL = "admin@gmail.com"; 
+        let isLogin = true;
+
+        document.getElementById('toggleLink').onclick = () => {
+            isLogin = !isLogin;
+            document.getElementById('authTitle').innerText = isLogin ? "Login" : "Sign Up";
+            document.getElementById('btnAuth').innerText = isLogin ? "Login" : "Sign Up";
+            document.getElementById('registerFields').style.display = isLogin ? "none" : "block";
+        };
+
+        document.getElementById('btnAuth').onclick = async () => {
+            const email = document.getElementById('email').value;
+            const pass = document.getElementById('password').value;
+            
+            try {
+                if (isLogin) {
+                    const res = await signInWithEmailAndPassword(auth, email, pass);
+                    
+                    // Admin ဟုတ်မဟုတ် စစ်ဆေးပြီး လမ်းကြောင်းခွဲမည်
+                    if (email === ADMIN_EMAIL) {
+                        sessionStorage.setItem("isAdmin", "true");
+                        window.location.href = "admin.html";
+                    } else {
+                        window.location.href = "dashboard.html";
+                    }
+                } else {
+                    const name = document.getElementById('fullName').value;
+                    const res = await createUserWithEmailAndPassword(auth, email, pass);
+                    await setDoc(doc(db, "users", res.user.uid), {
+                        fullName: name, email: email, balance: 1000, pin: "123456"
+                    });
+                    alert("အကောင့်ဖွင့်ခြင်း အောင်မြင်ပါသည်။");
+                    window.location.href = "dashboard.html";
+                }
+            } catch (e) { alert("Login မှားယွင်းနေပါသည် သို့မဟုတ် အကောင့်မရှိပါ။"); }
+        };
+    </script>
+</body>
+</html>

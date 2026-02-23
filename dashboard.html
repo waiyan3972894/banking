@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Bank Dashboard</title>
+    <title>Bank Dashboard - Dice Game</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
     <style>
         :root { --primary: #1a73e8; --success: #28a745; --danger: #dc3545; }
@@ -13,6 +13,15 @@
         .section-box { background: white; border-radius: 20px; padding: 20px; margin-bottom: 20px; box-shadow: 0 4px 10px rgba(0,0,0,0.05); text-align: center; }
         input { width: 100%; padding: 12px; margin: 10px 0; border: 1px solid #ddd; border-radius: 10px; box-sizing: border-box; }
         .btn-main { width: 100%; padding: 15px; border: none; border-radius: 10px; color: white; font-weight: bold; cursor: pointer; }
+        
+        /* Dice Animation Style */
+        .dice-container { font-size: 80px; color: #1e3c72; margin: 20px 0; height: 100px; }
+        .rolling { animation: roll 0.5s infinite; }
+        @keyframes roll {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
         .bottom-nav { position: fixed; bottom: 0; left: 0; right: 0; background: white; display: flex; justify-content: space-around; padding: 12px 0; border-top: 1px solid #ddd; }
         .nav-item { text-align: center; color: #888; cursor: pointer; font-size: 11px; flex: 1; }
         .nav-item.active { color: var(--primary); }
@@ -29,33 +38,39 @@
 
     <div id="gamePage" class="page active">
         <div class="section-box">
-            <h3><i class="fas fa-dice"></i> Guess Number (1-10)</h3>
-            <input type="number" id="guessBet" placeholder="လောင်းကြေးထည့်ပါ">
-            <input type="number" id="guessNum" placeholder="မှန်းမည့်ဂဏန်း (1-10)">
-            <button class="btn-main" style="background:var(--primary)" id="btnGuess">Play Game</button>
+            <h3><i class="fas fa-dice"></i> Dice Roll (1-6)</h3>
+            
+            <div class="dice-container" id="diceDisplay">
+                <i class="fas fa-dice-five"></i>
+            </div>
+
+            <input type="number" id="guessBet" placeholder="လောင်းကြေးထည့်ပါ (Ks)">
+            <p style="font-size: 12px; color: #666;">၁ မှ ၆ အတွင်း ဂဏန်းတစ်ခုရွေးပါ</p>
+            <input type="number" id="guessNum" min="1" max="6" placeholder="မှန်းမည့်ဂဏန်း (1-6)">
+            
+            <button class="btn-main" style="background:var(--primary)" id="btnRoll">လှည့်မည် (၆ ဆနိုင်မည်)</button>
         </div>
     </div>
 
     <div id="transferPage" class="page">
         <div class="section-box">
             <h3><i class="fas fa-paper-plane"></i> ငွေလွှဲမည်</h3>
-            <input type="email" id="rxEmail" placeholder="လက်ခံမည့်သူ၏ Email">
-            <input type="number" id="txAmount" placeholder="ပမာဏ">
-            <input type="password" id="txPin" placeholder="PIN (123456)">
+            <input type="email" id="rxEmail" placeholder="Receiver Email">
+            <input type="number" id="txAmount" placeholder="Amount">
             <button class="btn-main" style="background:var(--success)" id="btnTransfer">လွှဲမည်</button>
         </div>
     </div>
 
     <div id="historyPage" class="page">
         <div class="section-box">
-            <h3><i class="fas fa-history"></i> လတ်တလောမှတ်တမ်းများ</h3>
-            <div id="historyList">မှတ်တမ်းမရှိသေးပါ။</div>
+            <h3><i class="fas fa-history"></i> မှတ်တမ်း</h3>
+            <div id="historyList"></div>
         </div>
     </div>
 </div>
 
 <div class="bottom-nav">
-    <div class="nav-item active" onclick="switchPage('gamePage', this)"><i class="fas fa-gamepad"></i>ဂိမ်း</div>
+    <div class="nav-item active" onclick="switchPage('gamePage', this)"><i class="fas fa-dice"></i>ဂိမ်း</div>
     <div class="nav-item" onclick="switchPage('transferPage', this)"><i class="fas fa-exchange-alt"></i>ငွေလွှဲ</div>
     <div class="nav-item" onclick="switchPage('historyPage', this)"><i class="fas fa-history"></i>မှတ်တမ်း</div>
     <div class="nav-item" id="btnLogout"><i class="fas fa-sign-out-alt"></i>ထွက်ရန်</div>
@@ -79,6 +94,10 @@
     const db = getFirestore(app);
 
     let userDetails = null;
+    const diceIcons = [
+        'fa-dice-one', 'fa-dice-two', 'fa-dice-three', 
+        'fa-dice-four', 'fa-dice-five', 'fa-dice-six'
+    ];
 
     onAuthStateChanged(auth, async (user) => {
         if (user) {
@@ -89,6 +108,61 @@
         } else { window.location.href = "index.html"; }
     });
 
+    document.getElementById('btnRoll').onclick = async () => {
+        const bet = parseInt(document.getElementById('guessBet').value);
+        const guess = parseInt(document.getElementById('guessNum').value);
+        
+        if (!bet || bet > userDetails.balance || guess < 1 || guess > 6) {
+            return alert("အချက်အလက် မှားယွင်းနေပါသည်။");
+        }
+
+        const btn = document.getElementById('btnRoll');
+        const diceDisplay = document.getElementById('diceDisplay');
+        
+        btn.disabled = true;
+        diceDisplay.classList.add('rolling');
+
+        // Animation အတွက် ၂ စက္ကန့်စောင့်မည်
+        setTimeout(async () => {
+            const winRate = userDetails.winRate || 50;
+            const randomChance = Math.floor(Math.random() * 100) + 1;
+            
+            let isWin = randomChance <= winRate;
+            let resultNum;
+
+            if (isWin) {
+                resultNum = guess; // Admin ပေးထားတဲ့ Win Rate အရ နိုင်ရင် User ရွေးတဲ့ဂဏန်းကျမယ်
+            } else {
+                // ရှုံးရင် User ရွေးထားတာ မဟုတ်တဲ့ တခြားဂဏန်းတစ်ခု ကျမယ်
+                do {
+                    resultNum = Math.floor(Math.random() * 6) + 1;
+                } while (resultNum === guess);
+            }
+
+            // အံစာတုံးရုပ်ပုံ ပြောင်းမည်
+            diceDisplay.classList.remove('rolling');
+            diceDisplay.innerHTML = `<i class="fas ${diceIcons[resultNum-1]}"></i>`;
+            
+            let newBal = isWin ? userDetails.balance + (bet * 5) : userDetails.balance - bet;
+
+            await updateDoc(doc(db, "users", auth.currentUser.uid), { balance: newBal });
+            
+            await addDoc(collection(db, "transactions"), {
+                userEmail: userDetails.email,
+                type: "အံစာတုံးဂိမ်း",
+                amount: isWin ? `+${bet * 5}` : `-${bet}`,
+                result: `ကျဂဏန်း: ${resultNum}`,
+                date: new Date()
+            });
+
+            setTimeout(() => {
+                alert(isWin ? `နိုင်ပါပြီ! အံစာတုံးက ${resultNum} ပါ။` : `ရှုံးသွားပါပြီ။ အံစာတုံးက ${resultNum} ပါ။`);
+                location.reload();
+            }, 500);
+
+        }, 2000);
+    };
+
     window.switchPage = (id, el) => {
         document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
         document.getElementById(id).classList.add('active');
@@ -96,78 +170,18 @@
         el.classList.add('active');
     };
 
-    // --- Win Rate ဂိမ်း Logic ---
-    document.getElementById('btnGuess').onclick = async () => {
-        const bet = parseInt(document.getElementById('guessBet').value);
-        const guess = parseInt(document.getElementById('guessNum').value);
-        if (!bet || bet > userDetails.balance || !guess) return alert("အချက်အလက်မှားယွင်းနေသည်");
-
-        const winRate = userDetails.winRate || 50;
-        const randomNum = Math.floor(Math.random() * 100) + 1;
-        let isWin = randomNum <= winRate;
-        let newBal = isWin ? userDetails.balance + (bet * 9) : userDetails.balance - bet;
-
-        await updateDoc(doc(db, "users", auth.currentUser.uid), { balance: newBal });
-        
-        // မှတ်တမ်းထဲထည့်မည်
-        await addDoc(collection(db, "transactions"), {
-            userEmail: userDetails.email,
-            type: "ဂိမ်းဆော့ခြင်း",
-            amount: isWin ? `+${bet * 9}` : `-${bet}`,
-            status: isWin ? "နိုင်" : "ရှုံး",
-            date: new Date()
-        });
-
-        alert(isWin ? "နိုင်ပါပြီ!" : "ရှုံးသွားပါပြီ။");
-        location.reload();
-    };
-
-    // --- ငွေလွှဲ Logic ---
-    document.getElementById('btnTransfer').onclick = async () => {
-        const email = document.getElementById('rxEmail').value;
-        const amt = parseInt(document.getElementById('txAmount').value);
-        if (amt > userDetails.balance || document.getElementById('txPin').value !== "123456") return alert("ငွေမလောက်ပါ (သို့) PIN မှားနေသည်");
-
-        const q = query(collection(db, "users"), where("email", "==", email));
-        const snap = await getDocs(q);
-        if (snap.empty) return alert("လက်ခံမည့်သူ မရှိပါ");
-
-        const rxDoc = snap.docs[0];
-        await updateDoc(doc(db, "users", auth.currentUser.uid), { balance: userDetails.balance - amt });
-        await updateDoc(doc(db, "users", rxDoc.id), { balance: rxDoc.data().balance + amt });
-
-        await addDoc(collection(db, "transactions"), {
-            userEmail: userDetails.email,
-            type: "ငွေလွှဲခြင်း",
-            amount: `-${amt}`,
-            to: email,
-            date: new Date()
-        });
-
-        alert("လွှဲပြောင်းမှု အောင်မြင်ပါသည်");
-        location.reload();
-    };
-
-    // --- မှတ်တမ်းဆွဲထုတ်ခြင်း ---
     async function loadHistory(email) {
         const q = query(collection(db, "transactions"), where("userEmail", "==", email), orderBy("date", "desc"), limit(10));
         const snap = await getDocs(q);
         const list = document.getElementById('historyList');
-        if (snap.empty) return;
-        
         list.innerHTML = "";
         snap.forEach(d => {
             const data = d.data();
-            const date = data.date.toDate().toLocaleDateString();
             const color = data.amount.includes('+') ? 'green' : 'red';
-            list.innerHTML += `
-                <div class="history-item">
-                    <div>
-                        <b>${data.type}</b> <br>
-                        <small>${date} ${data.to ? 'To: '+data.to : ''}</small>
-                    </div>
-                    <b style="color:${color}">${data.amount} Ks</b>
-                </div>`;
+            list.innerHTML += `<div class="history-item">
+                <span>${data.type} (${data.result || ''})</span>
+                <b style="color:${color}">${data.amount} Ks</b>
+            </div>`;
         });
     }
 

@@ -14,7 +14,6 @@
         input { width: 100%; padding: 12px; margin: 10px 0; border: 1px solid #ddd; border-radius: 10px; box-sizing: border-box; }
         .btn-main { width: 100%; padding: 15px; border: none; border-radius: 10px; color: white; font-weight: bold; cursor: pointer; }
         
-        /* Dice Animation Style */
         .dice-container { font-size: 80px; color: #1e3c72; margin: 20px 0; height: 100px; }
         .rolling { animation: roll 0.5s infinite; }
         @keyframes roll {
@@ -39,15 +38,12 @@
     <div id="gamePage" class="page active">
         <div class="section-box">
             <h3><i class="fas fa-dice"></i> Dice Roll (1-6)</h3>
-            
             <div class="dice-container" id="diceDisplay">
                 <i class="fas fa-dice-five"></i>
             </div>
-
             <input type="number" id="guessBet" placeholder="လောင်းကြေးထည့်ပါ (Ks)">
             <p style="font-size: 12px; color: #666;">၁ မှ ၆ အတွင်း ဂဏန်းတစ်ခုရွေးပါ</p>
             <input type="number" id="guessNum" min="1" max="6" placeholder="မှန်းမည့်ဂဏန်း (1-6)">
-            
             <button class="btn-main" style="background:var(--primary)" id="btnRoll">လှည့်မည် (၆ ဆနိုင်မည်)</button>
         </div>
     </div>
@@ -57,6 +53,7 @@
             <h3><i class="fas fa-paper-plane"></i> ငွေလွှဲမည်</h3>
             <input type="email" id="rxEmail" placeholder="Receiver Email">
             <input type="number" id="txAmount" placeholder="Amount">
+            <input type="password" id="txPin" placeholder="PIN နံပါတ်ရိုက်ပါ">
             <button class="btn-main" style="background:var(--success)" id="btnTransfer">လွှဲမည်</button>
         </div>
     </div>
@@ -64,7 +61,7 @@
     <div id="historyPage" class="page">
         <div class="section-box">
             <h3><i class="fas fa-history"></i> မှတ်တမ်း</h3>
-            <div id="historyList"></div>
+            <div id="historyList">မှတ်တမ်းမရှိသေးပါ။</div>
         </div>
     </div>
 </div>
@@ -94,10 +91,7 @@
     const db = getFirestore(app);
 
     let userDetails = null;
-    const diceIcons = [
-        'fa-dice-one', 'fa-dice-two', 'fa-dice-three', 
-        'fa-dice-four', 'fa-dice-five', 'fa-dice-six'
-    ];
+    const diceIcons = ['fa-dice-one', 'fa-dice-two', 'fa-dice-three', 'fa-dice-four', 'fa-dice-five', 'fa-dice-six'];
 
     onAuthStateChanged(auth, async (user) => {
         if (user) {
@@ -108,45 +102,29 @@
         } else { window.location.href = "index.html"; }
     });
 
+    // --- Dice Game Logic ---
     document.getElementById('btnRoll').onclick = async () => {
         const bet = parseInt(document.getElementById('guessBet').value);
         const guess = parseInt(document.getElementById('guessNum').value);
-        
-        if (!bet || bet > userDetails.balance || guess < 1 || guess > 6) {
-            return alert("အချက်အလက် မှားယွင်းနေပါသည်။");
-        }
+        if (!bet || bet > userDetails.balance || guess < 1 || guess > 6) return alert("အချက်အလက် မှားယွင်းနေပါသည်။");
 
         const btn = document.getElementById('btnRoll');
         const diceDisplay = document.getElementById('diceDisplay');
-        
         btn.disabled = true;
         diceDisplay.classList.add('rolling');
 
-        // Animation အတွက် ၂ စက္ကန့်စောင့်မည်
         setTimeout(async () => {
             const winRate = userDetails.winRate || 50;
             const randomChance = Math.floor(Math.random() * 100) + 1;
-            
             let isWin = randomChance <= winRate;
-            let resultNum;
+            let resultNum = isWin ? guess : (Math.floor(Math.random() * 6) + 1);
+            if (!isWin && resultNum === guess) resultNum = (guess % 6) + 1;
 
-            if (isWin) {
-                resultNum = guess; // Admin ပေးထားတဲ့ Win Rate အရ နိုင်ရင် User ရွေးတဲ့ဂဏန်းကျမယ်
-            } else {
-                // ရှုံးရင် User ရွေးထားတာ မဟုတ်တဲ့ တခြားဂဏန်းတစ်ခု ကျမယ်
-                do {
-                    resultNum = Math.floor(Math.random() * 6) + 1;
-                } while (resultNum === guess);
-            }
-
-            // အံစာတုံးရုပ်ပုံ ပြောင်းမည်
             diceDisplay.classList.remove('rolling');
             diceDisplay.innerHTML = `<i class="fas ${diceIcons[resultNum-1]}"></i>`;
             
             let newBal = isWin ? userDetails.balance + (bet * 5) : userDetails.balance - bet;
-
             await updateDoc(doc(db, "users", auth.currentUser.uid), { balance: newBal });
-            
             await addDoc(collection(db, "transactions"), {
                 userEmail: userDetails.email,
                 type: "အံစာတုံးဂိမ်း",
@@ -155,13 +133,63 @@
                 date: new Date()
             });
 
-            setTimeout(() => {
-                alert(isWin ? `နိုင်ပါပြီ! အံစာတုံးက ${resultNum} ပါ။` : `ရှုံးသွားပါပြီ။ အံစာတုံးက ${resultNum} ပါ။`);
-                location.reload();
-            }, 500);
-
+            alert(isWin ? "နိုင်ပါပြီ!" : "ရှုံးသွားပါပြီ။");
+            location.reload();
         }, 2000);
     };
+
+    // --- Transfer Logic (ပြင်ဆင်ပြီး) ---
+    document.getElementById('btnTransfer').onclick = async () => {
+        const email = document.getElementById('rxEmail').value;
+        const amt = parseInt(document.getElementById('txAmount').value);
+        const pin = document.getElementById('txPin').value;
+
+        if (!amt || amt > userDetails.balance || pin !== userDetails.pin) return alert("ငွေမလောက်ပါ (သို့) PIN မှားနေသည်");
+
+        try {
+            const q = query(collection(db, "users"), where("email", "==", email));
+            const snap = await getDocs(q);
+            if (snap.empty) return alert("လက်ခံမည့်သူ မရှိပါ");
+
+            const rxDoc = snap.docs[0];
+            await updateDoc(doc(db, "users", auth.currentUser.uid), { balance: userDetails.balance - amt });
+            await updateDoc(doc(db, "users", rxDoc.id), { balance: rxDoc.data().balance + amt });
+
+            await addDoc(collection(db, "transactions"), {
+                userEmail: userDetails.email,
+                type: "ငွေလွှဲခြင်း",
+                amount: `-${amt}`,
+                to: email,
+                date: new Date()
+            });
+
+            alert("လွှဲပြောင်းမှု အောင်မြင်ပါသည်");
+            location.reload();
+        } catch (e) { alert("Error: " + e.message); }
+    };
+
+    // --- History Logic (Index Error ကင်းလွတ်အောင်) ---
+    async function loadHistory(email) {
+        try {
+            const q = query(collection(db, "transactions"), where("userEmail", "==", email));
+            const snap = await getDocs(q);
+            const list = document.getElementById('historyList');
+            if (snap.empty) return;
+            
+            let historyHTML = "";
+            const sortedDocs = snap.docs.sort((a,b) => b.data().date - a.data().date).slice(0, 10);
+            
+            sortedDocs.forEach(d => {
+                const data = d.data();
+                const color = data.amount.includes('+') ? 'green' : 'red';
+                historyHTML += `<div class="history-item">
+                    <span>${data.type} ${data.result || ''}</span>
+                    <b style="color:${color}">${data.amount} Ks</b>
+                </div>`;
+            });
+            list.innerHTML = historyHTML;
+        } catch (e) { console.log("Index is still building..."); }
+    }
 
     window.switchPage = (id, el) => {
         document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
@@ -169,21 +197,6 @@
         document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
         el.classList.add('active');
     };
-
-    async function loadHistory(email) {
-        const q = query(collection(db, "transactions"), where("userEmail", "==", email), orderBy("date", "desc"), limit(10));
-        const snap = await getDocs(q);
-        const list = document.getElementById('historyList');
-        list.innerHTML = "";
-        snap.forEach(d => {
-            const data = d.data();
-            const color = data.amount.includes('+') ? 'green' : 'red';
-            list.innerHTML += `<div class="history-item">
-                <span>${data.type} (${data.result || ''})</span>
-                <b style="color:${color}">${data.amount} Ks</b>
-            </div>`;
-        });
-    }
 
     document.getElementById('btnLogout').onclick = () => signOut(auth);
 </script>

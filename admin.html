@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Panel - Control</title>
+    <style>
+        body { font-family: sans-serif; background: #f4f7f6; padding: 20px; }
+        .card { background: white; padding: 20px; border-radius: 15px; box-shadow: 0 5px 15px rgba(0,0,0,0.1); max-width: 900px; margin: auto; }
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+        th, td { padding: 12px; border-bottom: 1px solid #ddd; text-align: left; }
+        th { background: #1a73e8; color: white; }
+        .btn { padding: 6px 10px; cursor: pointer; border: none; border-radius: 5px; color: white; }
+        .add { background: #28a745; } .min { background: #dc3545; } .rate { background: #f39c12; }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <h2><i class="fas fa-tools"></i> User Control Panel</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>Name</th>
+                    <th>Email</th>
+                    <th>Balance</th>
+                    <th>Win Rate %</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody id="userList"></tbody>
+        </table>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+        import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+        import { getFirestore, collection, getDocs, doc, updateDoc, increment } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+        const firebaseConfig = { 
+            apiKey: "AIzaSyChwKpGaCQPdRCp5QN4hGrO3gOh2Ra5alo",
+            authDomain: "dgital-bank.firebaseapp.com",
+            projectId: "dgital-bank",
+            storageBucket: "dgital-bank.firebasestorage.app",
+            messagingSenderId: "860895758950",
+            appId: "1:860895758950:web:5f39be539a67df00bf3ba7"
+        };
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+
+        onAuthStateChanged(auth, (user) => {
+            if (!user || sessionStorage.getItem("isAdmin") !== "true") {
+                window.location.href = "index.html";
+            } else { loadUsers(); }
+        });
+
+        async function loadUsers() {
+            const snap = await getDocs(collection(db, "users"));
+            const list = document.getElementById('userList');
+            list.innerHTML = "";
+            snap.forEach(u => {
+                const d = u.data();
+                list.innerHTML += `<tr>
+                    <td>${d.fullName}</td>
+                    <td>${d.email}</td>
+                    <td><b>${d.balance}</b></td>
+                    <td>
+                        <input type="number" id="rate-${u.id}" value="${d.winRate || 50}" style="width:50px"> %
+                        <button class="btn rate" onclick="updateWinRate('${u.id}')">Set</button>
+                    </td>
+                    <td>
+                        <input type="number" id="amt-${u.id}" style="width:60px">
+                        <button class="btn add" onclick="updateBal('${u.id}', true)">+</button>
+                        <button class="btn min" onclick="updateBal('${u.id}', false)">-</button>
+                    </td>
+                </tr>`;
+            });
+        }
+
+        window.updateWinRate = async (id) => {
+            const rate = parseInt(document.getElementById('rate-'+id).value);
+            if (rate < 0 || rate > 100) return alert("0 မှ 100 အတွင်းသာ ထည့်ပါ");
+            await updateDoc(doc(db, "users", id), { winRate: rate });
+            alert("Win Rate Update ဖြစ်သွားပါပြီ");
+            loadUsers();
+        };
+
+        window.updateBal = async (id, isAdd) => {
+            const amt = parseInt(document.getElementById('amt-'+id).value);
+            if (!amt) return;
+            await updateDoc(doc(db, "users", id), { balance: increment(isAdd ? amt : -amt) });
+            loadUsers();
+        };
+    </script>
+</body>
+</html>
